@@ -1,0 +1,27 @@
+# Raw data, archives & large CSV files (GitHub hard limit: 100 MB per file)
+data/raw/*
+!data/raw/.gitkeep
+*.zip
+train.csv
+test.csv
+transactions.csv
+
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+.venv/
+venv/
+env/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Streamlit & IDE
+.streamlit/secrets.toml
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
