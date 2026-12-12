@@ -1,0 +1,297 @@
+{
+  "generated_at_utc": "2026-12-11T16:33:43.255574+00:00",
+  "owner": "Dinda Zahra (ML Engineer 1 - Model Development)",
+  "handoff_to": "Grace Tampubolon (ML Engineer 2 - Model Evaluation)",
+  "forecast_horizon_days": 16,
+  "split_config": {
+    "train_full_start": "2013-01-01",
+    "train_recent_start": "2015-01-01",
+    "train_end": "2017-07-15",
+    "dev_val_start": "2017-07-16",
+    "dev_val_end": "2017-07-31",
+    "holdout_start": "2017-08-01",
+    "holdout_end": "2017-08-15",
+    "test_start": "2017-08-16",
+    "test_end": "2017-08-31"
+  },
+  "feature_schema": {
+    "categorical_features": [
+      "store_nbr",
+      "family",
+      "city",
+      "state",
+      "type",
+      "cluster"
+    ],
+    "numeric_features": [
+      "onpromotion",
+      "dcoilwtico",
+      "is_holiday",
+      "is_workday",
+      "is_payday",
+      "is_earthquake_period",
+      "year",
+      "month",
+      "day",
+      "dayofweek",
+      "dayofyear",
+      "weekofyear",
+      "is_weekend",
+      "is_month_start",
+      "is_month_end",
+      "dow_sin",
+      "dow_cos",
+      "month_sin",
+      "month_cos",
+      "time_idx",
+      "log_onpromotion",
+      "has_promotion",
+      "promo_roll_mean_7",
+      "promo_lag_7",
+      "oil_roll_mean_7",
+      "oil_diff_7",
+      "sales_lag_16",
+      "sales_lag_21",
+      "sales_lag_28",
+      "sales_lag_35",
+      "sales_lag_42",
+      "sales_lag_56",
+      "sales_same_dow_mean_4w",
+      "sales_roll_mean_7",
+      "sales_roll_mean_14",
+      "sales_roll_mean_28",
+      "sales_roll_std_14",
+      "sales_roll_std_28",
+      "sales_roll_max_14",
+      "sales_zero_ratio_28"
+    ],
+    "all_features": [
+      "store_nbr",
+      "family",
+      "city",
+      "state",
+      "type",
+      "cluster",
+      "onpromotion",
+      "dcoilwtico",
+      "is_holiday",
+      "is_workday",
+      "is_payday",
+      "is_earthquake_period",
+      "year",
+      "month",
+      "day",
+      "dayofweek",
+      "dayofyear",
+      "weekofyear",
+      "is_weekend",
+      "is_month_start",
+      "is_month_end",
+      "dow_sin",
+      "dow_cos",
+      "month_sin",
+      "month_cos",
+      "time_idx",
+      "log_onpromotion",
+      "has_promotion",
+      "promo_roll_mean_7",
+      "promo_lag_7",
+      "oil_roll_mean_7",
+      "oil_diff_7",
+      "sales_lag_16",
+      "sales_lag_21",
+      "sales_lag_28",
+      "sales_lag_35",
+      "sales_lag_42",
+      "sales_lag_56",
+      "sales_same_dow_mean_4w",
+      "sales_roll_mean_7",
+      "sales_roll_mean_14",
+      "sales_roll_mean_28",
+      "sales_roll_std_14",
+      "sales_roll_std_28",
+      "sales_roll_max_14",
+      "sales_zero_ratio_28"
+    ],
+    "feature_builder": "src.features.build_features(df, horizon=16)"
+  },
+  "candidate_models": {
+    "baseline_seasonal_naive": {
+      "file": "models/baseline_seasonal_naive.joblib",
+      "model_family": "Baseline (Seasonal Naive)",
+      "train_window": "2015-01-01 to 2017-07-15",
+      "target_transform": "none",
+      "params": {
+        "feature_col": "sales_lag_21"
+      },
+      "dev_metrics": {
+        "mae": 88.9491,
+        "rmse": 327.5124,
+        "wape": 0.185758,
+        "wape_pct": 18.5758,
+        "rmsle": 0.53851
+      },
+      "size_mb": 0.001
+    },
+    "baseline_moving_avg_dow": {
+      "file": "models/baseline_moving_avg_dow.joblib",
+      "model_family": "Baseline (4-Week Same-Weekday MA)",
+      "train_window": "2015-01-01 to 2017-07-15",
+      "target_transform": "none",
+      "params": {
+        "feature_col": "sales_same_dow_mean_4w"
+      },
+      "dev_metrics": {
+        "mae": 67.5366,
+        "rmse": 234.8466,
+        "wape": 0.141041,
+        "wape_pct": 14.1041,
+        "rmsle": 0.45387
+      },
+      "size_mb": 0.001
+    },
+    "candidate_ridge_tuned": {
+      "file": "models/candidate_ridge_tuned.joblib",
+      "model_family": "Ridge Regression (Linear, Log-Log)",
+      "selected_from_experiment": "EXP06d_ridge_loglog_a100",
+      "train_window": "2015-01-01 to 2017-07-15",
+      "target_transform": "log1p (log-log sales lags)",
+      "params": {
+        "alpha": 100.0,
+        "solver": "lsqr",
+        "log_sales_lags": true
+      },
+      "dev_metrics": {
+        "mae": 86.0839,
+        "rmse": 365.3966,
+        "wape": 0.179774,
+        "wape_pct": 17.9774,
+        "rmsle": 0.44071
+      },
+      "size_mb": 0.005
+    },
+    "candidate_rf_tuned": {
+      "file": "models/candidate_rf_tuned.joblib",
+      "model_family": "Random Forest Regressor",
+      "selected_from_experiment": "EXP09_rf_tune_d18_leaf15",
+      "train_window": "2015-01-01 to 2017-07-15",
+      "target_transform": "log1p",
+      "params": {
+        "n_estimators": 120,
+        "max_depth": 18,
+        "min_samples_leaf": 15,
+        "max_features": 0.5,
+        "max_samples": 500000,
+        "n_jobs": -1,
+        "random_state": 42
+      },
+      "dev_metrics": {
+        "mae": 62.579,
+        "rmse": 219.1969,
+        "wape": 0.130687,
+        "wape_pct": 13.0687,
+        "rmsle": 0.41047
+      },
+      "size_mb": 46.654
+    },
+    "candidate_xgb_tuned": {
+      "file": "models/candidate_xgb_tuned.joblib",
+      "model_family": "XGBoost Regressor",
+      "selected_from_experiment": "EXP16_xgb_best_full_2013_2017",
+      "train_window": "2013-01-01 to 2017-07-15",
+      "target_transform": "log1p",
+      "params": {
+        "n_estimators": 1209,
+        "max_depth": 10,
+        "learning_rate": 0.04,
+        "subsample": 0.8,
+        "colsample_bytree": 0.75,
+        "min_child_weight": 20,
+        "reg_alpha": 1.0,
+        "reg_lambda": 5.0
+      },
+      "dev_metrics": {
+        "mae": 57.7377,
+        "rmse": 208.3229,
+        "wape": 0.120577,
+        "wape_pct": 12.0577,
+        "rmsle": 0.39411
+      },
+      "size_mb": 22.266,
+      "top_15_features": [
+        [
+          "sales_roll_mean_7",
+          0.504618
+        ],
+        [
+          "sales_same_dow_mean_4w",
+          0.164275
+        ],
+        [
+          "sales_lag_21",
+          0.15498
+        ],
+        [
+          "sales_roll_mean_14",
+          0.033388
+        ],
+        [
+          "sales_lag_56",
+          0.019894
+        ],
+        [
+          "promo_roll_mean_7",
+          0.011867
+        ],
+        [
+          "sales_roll_mean_28",
+          0.010659
+        ],
+        [
+          "sales_zero_ratio_28",
+          0.010301
+        ],
+        [
+          "sales_lag_16",
+          0.008226
+        ],
+        [
+          "is_weekend",
+          0.007978
+        ],
+        [
+          "sales_roll_std_28",
+          0.0053
+        ],
+        [
+          "year",
+          0.005106
+        ],
+        [
+          "family",
+          0.004954
+        ],
+        [
+          "dayofyear",
+          0.004827
+        ],
+        [
+          "onpromotion",
+          0.003889
+        ]
+      ]
+    }
+  },
+  "notes_for_ml_engineer_2": [
+    "Holdout period (2017-08-01 s.d. 2017-08-15) sengaja TIDAK disentuh selama tuning.",
+    "Semua file .joblib dapat langsung di-load dengan joblib.load() dan dipanggil .predict(df_feat[ALL_FEATURES]).",
+    "Gunakan src.features.build_features(train_clean, horizon=16) untuk menjamin fitur identik tanpa data leakage.",
+    "XGBoost model disimpan dengan wrapper UBJSON lintas-OS (src.portable_xgb.PortableXGBRegressor, device='cpu') agar kompatibel di Windows, macOS, Linux & Streamlit Cloud."
+  ],
+  "export_environment": {
+    "scikit_learn": "1.10.0",
+    "xgboost": "3.4.1",
+    "joblib": "1.6.0",
+    "python": "3.13.18"
+  }
+}

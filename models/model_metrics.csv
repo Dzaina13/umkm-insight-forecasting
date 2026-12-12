@@ -1,0 +1,6 @@
+rank,model_name,model_family,selected_experiment,train_window,dev_mae,dev_rmse,dev_wape_pct,dev_rmsle,size_mb,artifact_file,status
+1,candidate_xgb_tuned,XGBoost Regressor (Tuned),EXP16_xgb_best_full_2013_2017,2013-01-01 to 2017-07-15,57.7377,208.3229,12.0577,0.39411,22.266,models/candidate_xgb_tuned.joblib,Best Candidate (Dev-Val)
+2,candidate_rf_tuned,Random Forest Regressor (Tuned),EXP09_rf_tune_d18_leaf15,2015-01-01 to 2017-07-15,62.5790,219.1969,13.0687,0.41047,46.654,models/candidate_rf_tuned.joblib,Candidate
+3,candidate_ridge_tuned,Ridge Regression (Log-Log Tuned),EXP06d_ridge_loglog_a100,2015-01-01 to 2017-07-15,86.0839,365.3966,17.9774,0.44071,0.005,models/candidate_ridge_tuned.joblib,Candidate
+4,baseline_moving_avg_dow,Baseline (4-Week Same-Weekday MA),EXP02_baseline_dow_ma4w,2015-01-01 to 2017-07-15,67.5366,234.8466,14.1041,0.45387,0.001,models/baseline_moving_avg_dow.joblib,Baseline
+5,baseline_seasonal_naive,Baseline (Seasonal Naive Lag-21),EXP01_baseline_seasonal_naive,2015-01-01 to 2017-07-15,88.9491,327.5124,18.5758,0.53851,0.001,models/baseline_seasonal_naive.joblib,Baseline
