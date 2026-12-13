@@ -20,6 +20,8 @@ umkm-insight-forecasting/
 │   ├── candidate_ridge_tuned.joblib    # Kandidat Ridge Regression log-log tuned (0,005 MB)
 │   ├── baseline_moving_avg_dow.joblib  # Baseline 4-Week Same-Weekday MA
 │   ├── baseline_seasonal_naive.joblib  # Baseline Seasonal Naive (Lag-21)
+│   ├── final_xgb_noclosed.joblib       # Model final (ML Eng 2): XGBoost tuned, dilatih tanpa hari toko tutup
+│   ├── final_hgb_noclosed.joblib       # Model final (ML Eng 2): HistGradientBoosting, dilatih tanpa hari toko tutup
 │   ├── model_metrics.csv               # Tabel ringkasan metrik kandidat model
 │   └── model_configs.json              # Konfigurasi fitur, split & hyperparameter lengkap
 ├── notebooks/
@@ -31,7 +33,8 @@ umkm-insight-forecasting/
 │   ├── experiment_summary.md           # Laporan lengkap 19 eksperimen & panduan handoff
 │   ├── experiment_logs.csv             # Log detail 19 eksperimen
 │   ├── data_eda_summary.json           # Ringkasan statistik dataset bersih
-│   └── fig_*.png                       # Grafik perbandingan model & feature importance
+│   ├── fig_*.png                       # Grafik perbandingan model & feature importance
+│   └── model_eval_v2/                  # Hasil evaluasi, backtesting & prediksi final (ML Engineer 2)
 ├── app/
 │   └── app.py          # Aplikasi dashboard Streamlit
 ├── .gitignore
@@ -80,7 +83,65 @@ Pengembangan baseline, eksperimen 19 konfigurasi, dan *hyperparameter tuning* te
 > - Seluruh file model berukuran `< 50 MB` (aman di bawah batas 100 MB GitHub), diekspor pada `scikit-learn 1.10.0` + `xgboost 3.4.1`, dan `candidate_xgb_tuned.joblib` memakai serialisasi UBJSON lintas-OS (`src/portable_xgb.py`) sehingga aman di-load di Windows, macOS, Linux, maupun Streamlit Cloud tanpa GPU.
 > - Tabel metrik lengkap tersedia di `models/model_metrics.csv` dan `reports/experiment_logs.csv`; contoh kode evaluasi Holdout untuk ML Engineer 2 tersedia di `reports/experiment_summary.md`.
 
-## 4. Setup Lingkungan Kerja
+## 4. Hasil Evaluasi, Backtesting & Finalisasi (ML Engineer 2 — Grace Tampubolon)
+
+Evaluasi independen terhadap kandidat ML Engineer 1 dijalankan di **Google Colab (GPU T4)** melalui `notebooks/03_modeling.ipynb`, memakai fitur bersama `src/features.py` dan hyperparameter ML Engineer 1. Seluruh keluaran (tabel, grafik, prediksi) ada di `reports/model_eval_v2/`.
+
+- **Uji leakage:** seluruh penjualan setelah cutoff dihapus lalu fitur dibangun ulang dan dibandingkan pada 16 hari berikutnya → identik (lolos). Angka dev-validation ML Engineer 1 juga berhasil direproduksi persis dari model tersimpan.
+- **Validasi kronologis (5 fold, jendela 16 hari):**
+
+| Fold | Dilatih sampai | Jendela validasi | Peran |
+| :--- | :--- | :--- | :--- |
+| `same_season_LY` | 2016-08-16 | 2016-08-17 s.d. 2016-09-01 | Seleksi (musim sama dgn periode uji) |
+| `rolling_1` | 2017-06-12 | 2017-06-13 s.d. 2017-06-28 | Seleksi |
+| `rolling_2` | 2017-06-28 | 2017-06-29 s.d. 2017-07-14 | Seleksi |
+| `dev_val_tuned` | 2017-07-15 | 2017-07-16 s.d. 2017-07-31 | Jendela tuning ML Eng 1 (tidak dipakai memilih) |
+| `holdout` | 2017-07-15 | 2017-08-01 s.d. 2017-08-15 | Evaluasi independen (tidak pernah disentuh saat tuning) |
+
+### Hasil pada Holdout (1–15 Agustus 2017)
+
+| Model | WAPE | RMSLE |
+| :--- | ---: | ---: |
+| **Blend 50/50 XGBoost + HistGB, tanpa hari toko tutup (model final)** | **13,57%** | **0,3923** |
+| Blend 50/50 (dilatih dengan hari toko tutup) | 13,83% | 0,3953 |
+| XGBoost tuned (ML Eng 1) | 13,69% | 0,3957 |
+| HistGradientBoosting | 14,47% | 0,4020 |
+| Random Forest tuned (ML Eng 1) | 15,75% | 0,4250 |
+| Ridge log-log (ML Eng 1) | 19,56% | 0,5305 |
+| Baseline 4W Same-Weekday MA | 19,02% | 0,5567 |
+| Baseline Seasonal Naive (Lag-21) | 20,06% | 0,6371 |
+
+Tabel lengkap (MAE, RMSE, Bias, per fold) ada di `reports/model_eval_v2/model_comparison_v2.csv` dan `cv_metrics_by_fold_v2.csv`.
+
+### Model Final & Prediksi Test
+
+- **Model final:** rata-rata 0,5/0,5 prediksi `models/final_xgb_noclosed.joblib` (XGBoost, jendela latih mulai 2013-01-01) dan `models/final_hgb_noclosed.joblib` (HistGradientBoosting, mulai 2015-01-01), dilatih ulang pada seluruh data sampai 2017-08-15 **tanpa hari toko tutup** (hari ketika total penjualan toko = 0).
+- **Prediksi test (16–31 Agustus 2017):** `reports/model_eval_v2/submission_final_noclosed.csv` (28.512 baris, `id` sesuai `sample_submission.csv`).
+- **Cara memakai di aplikasi:**
+
+```python
+import joblib, numpy as np, pandas as pd
+from src.features import ALL_FEATURES, build_features
+from src.portable_xgb import PortableXGBRegressor  # wajib ter-import agar joblib XGBoost bisa dimuat
+
+xgb = joblib.load("models/final_xgb_noclosed.joblib")
+hgb = joblib.load("models/final_hgb_noclosed.joblib")
+
+# fitur dibangun dari RIWAYAT penjualan (bukan hanya kolom test_clean)
+full = pd.concat([train_clean, test_clean], ignore_index=True)
+df_feat = build_features(full, horizon=16)
+X = df_feat.loc[df_feat["date"] >= "2017-08-16", ALL_FEATURES]
+pred = 0.5 * np.clip(xgb.predict(X), 0, None) + 0.5 * np.clip(hgb.predict(X), 0, None)
+```
+
+### Temuan Penting & Keterbatasan
+
+- **Toko 18 & 25 sempat tutup** (penjualan nol sejak 2016-08-15 dan 2016-08-22). Model yang dilatih dengan hari tutup memprediksi kedua toko ±50% di bawah level normal; setelah hari tutup dibuang dari data latih, rasio terhadap 16 hari terakhir pulih ke 0,92 dan 0,89.
+- **Family musiman `SCHOOL AND OFFICE SUPPLIES`** diprediksi lebih rendah dari level 16 hari terakhir (rasio 0,60; bias −40,3% di holdout), padahal 2015–2016 naik ±2,6–3,1× pada paruh kedua Agustus. Saran: tambahkan fitur musiman tahunan (penjualan periode yang sama tahun lalu).
+- Keputusan membuang hari toko tutup diuji di dev-validation dan holdout (belum di seluruh fold); Random Forest hanya dievaluasi di holdout.
+- **Versi library saat training/export:** `scikit-learn 1.10.0`, `xgboost 3.4.1`, `pandas 2.2.3`, `numpy 2.4.6` (lihat `reports/model_eval_v2/run_info.json`). Model XGBoost dilatih di GPU (`device="cuda"`); pastikan `PortableXGBRegressor` memuatnya dengan benar di CPU (Streamlit Cloud) dan samakan versi library di `requirements.txt` sebelum deploy.
+
+## 5. Setup Lingkungan Kerja
 
 1. Clone repository dan masuk ke folder proyek:
    ```bash
@@ -105,7 +166,7 @@ Pengembangan baseline, eksperimen 19 konfigurasi, dan *hyperparameter tuning* te
    streamlit run app/app.py
    ```
 
-## 5. Aturan Git & Akses Data Mentah
+## 6. Aturan Git & Akses Data Mentah
 
 - `.gitignore` memblokir `data/raw/`, `*.zip`, `train.csv`, `test.csv`, dan `transactions.csv` agar tidak terkena batas keras 100 MB per file di GitHub.
 - Setiap role bekerja di notebook/file masing-masing untuk menghindari merge conflict.
