@@ -1,0 +1,59 @@
+{
+  "final_model": "blend",
+  "w_xgb": 0.5,
+  "mode": "full",
+  "xgb_device": "cuda",
+  "versions": {
+    "sklearn": "1.10.0",
+    "xgboost": "3.4.1",
+    "pandas": "2.2.3",
+    "numpy": "2.4.6"
+  },
+  "folds": [
+    {
+      "name": "same_season_LY",
+      "train_end": "2016-08-16",
+      "val": [
+        "2016-08-17",
+        "2016-09-01"
+      ]
+    },
+    {
+      "name": "rolling_1",
+      "train_end": "2017-06-12",
+      "val": [
+        "2017-06-13",
+        "2017-06-28"
+      ]
+    },
+    {
+      "name": "rolling_2",
+      "train_end": "2017-06-28",
+      "val": [
+        "2017-06-29",
+        "2017-07-14"
+      ]
+    },
+    {
+      "name": "dev_val_tuned",
+      "train_end": "2017-07-15",
+      "val": [
+        "2017-07-16",
+        "2017-07-31"
+      ]
+    },
+    {
+      "name": "holdout",
+      "train_end": "2017-07-15",
+      "val": [
+        "2017-08-01",
+        "2017-08-15"
+      ]
+    }
+  ],
+  "selection_folds": [
+    "same_season_LY",
+    "rolling_1",
+    "rolling_2"
+  ]
+}
