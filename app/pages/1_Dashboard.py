@@ -83,6 +83,30 @@ def hitung_tanggal_aktif():
         (total_per_hari["date"] >= tanggal_per_baris)
         & (total_per_hari["sales"] == 0)
     ]
+    hari_nol_penuh = hari_nol_penuh.sort_values(["family", "date"]).copy()
+    urutan_tanggal = pd.Series(
+        range(total_per_hari["date"].nunique()),
+        index=sorted(total_per_hari["date"].unique()),
+    )
+    hari_nol_penuh["_urutan_tanggal"] = hari_nol_penuh["date"].map(urutan_tanggal)
+    awal_rangkaian = (
+        hari_nol_penuh["family"].ne(hari_nol_penuh["family"].shift())
+        | hari_nol_penuh["_urutan_tanggal"].diff().ne(1)
+    )
+    hari_nol_penuh["_rangkaian"] = awal_rangkaian.cumsum()
+    rangkaian_kosong = hari_nol_penuh.groupby(
+        ["family", "_rangkaian"], observed=True, sort=False
+    ).agg(
+        kosong_terlama_hari=("date", "size"),
+        kosong_terlama_mulai=("date", "min"),
+        kosong_terlama_selesai=("date", "max"),
+    )
+    indeks_rangkaian_terlama = rangkaian_kosong.groupby(
+        level="family", observed=True
+    )["kosong_terlama_hari"].idxmax()
+    kosong_terlama = rangkaian_kosong.loc[indeks_rangkaian_terlama].droplevel(
+        "_rangkaian"
+    )
     tanggal_min_hari = (
         data["date"].min().to_datetime64().astype("datetime64[D]").astype("int64")
     )
@@ -103,7 +127,81 @@ def hitung_tanggal_aktif():
         family_index, fill_value=0
     ).astype(int)
     hasil["tanggal_nol_terakhir"] = tanggal_nol_terakhir.reindex(family_index)
+    hasil["kosong_terlama_hari"] = kosong_terlama[
+        "kosong_terlama_hari"
+    ].reindex(family_index, fill_value=0).astype(int)
+    hasil["kosong_terlama_mulai"] = kosong_terlama[
+        "kosong_terlama_mulai"
+    ].reindex(family_index)
+    hasil["kosong_terlama_selesai"] = kosong_terlama[
+        "kosong_terlama_selesai"
+    ].reindex(family_index)
     return hasil, kunci_hari_nol
+
+
+def pilih_kategori_bermasalah(info_tanggal_aktif):
+    return info_tanggal_aktif.index[
+        (info_tanggal_aktif["kosong_terlama_hari"] >= 30)
+        | (info_tanggal_aktif["tanggal_aktif"] > pd.Timestamp("2013-12-31"))
+    ]
+
+
+@st.cache_data
+def hitung_dampak_tren():
+    data = load_data().copy()
+    data["sales"] = data["sales"].astype("float64")
+    info_tanggal_aktif, _ = hitung_tanggal_aktif()
+    kategori_bermasalah = pilih_kategori_bermasalah(info_tanggal_aktif)
+    semua_harian = data.groupby("date", observed=True)["sales"].sum()
+    tanpa_kategori_harian = (
+        data.loc[~data["family"].isin(kategori_bermasalah)]
+        .groupby("date", observed=True)["sales"]
+        .sum()
+        .reindex(semua_harian.index, fill_value=0)
+    )
+    harian = pd.DataFrame(
+        {
+            "semua": semua_harian,
+            "tanpa_kategori_bermasalah": tanpa_kategori_harian,
+        }
+    )
+    harian = harian.loc[harian.index.year.isin([2013, 2014, 2015, 2016])].copy()
+    harian["tahun"] = harian.index.year
+    dampak = (
+        harian.groupby("tahun", observed=True)[
+            ["semua", "tanpa_kategori_bermasalah"]
+        ]
+        .mean()
+        .rename(
+            columns={
+                "semua": "Rata-rata Unit/Hari (Semua)",
+                "tanpa_kategori_bermasalah": "Rata-rata Unit/Hari (Tanpa Kategori Bermasalah)",
+            }
+        )
+    )
+    dampak["Porsi Kategori Bermasalah (%)"] = (
+        dampak["Rata-rata Unit/Hari (Semua)"].sub(
+            dampak["Rata-rata Unit/Hari (Tanpa Kategori Bermasalah)"]
+        )
+        .div(dampak["Rata-rata Unit/Hari (Semua)"])
+        .mul(100)
+    )
+    dampak["Kenaikan YoY Semua (%)"] = (
+        dampak["Rata-rata Unit/Hari (Semua)"].pct_change().mul(100)
+    )
+    dampak["Kenaikan YoY Tanpa (%)"] = (
+        dampak["Rata-rata Unit/Hari (Tanpa Kategori Bermasalah)"].pct_change().mul(100)
+    )
+    return dampak.reset_index().rename(columns={"tahun": "Tahun"})[
+        [
+            "Tahun",
+            "Rata-rata Unit/Hari (Semua)",
+            "Rata-rata Unit/Hari (Tanpa Kategori Bermasalah)",
+            "Porsi Kategori Bermasalah (%)",
+            "Kenaikan YoY Semua (%)",
+            "Kenaikan YoY Tanpa (%)",
+        ]
+    ]
 
 
 # Tampilkan judul dan sumber data dashboard.
@@ -184,34 +282,87 @@ kolom_metrik[3].metric(
 
 with st.expander("ℹ️ Catatan Kualitas Data", expanded=False):
     info_tanggal_aktif, _ = hitung_tanggal_aktif()
-    st.write(
+    st.markdown(
         "Mulai Terjual = tanggal pertama kategori punya penjualan di seluruh "
         "toko. Hari Kosong = hari setelahnya saat total seluruh toko = 0. "
-        "Karena 54 toko tidak mungkin sama-sama tidak menjual satu kategori "
-        "berbulan-bulan, ini diduga data tidak tercatat, bukan penjualan nol "
-        "sungguhan (dugaan, belum dikonfirmasi sumber data). Akibatnya, "
-        "kenaikan penjualan 2013-2015 di tab Tren sebagian bisa berasal dari "
-        "kategori yang baru tercatat, bukan pertumbuhan murni."
+        "Pada kebanyakan kategori di tabel, kekosongan terpanjang berawal "
+        "dan berakhir tepat di batas bulan (misalnya 1 April-30 Juni 2014 "
+        "dan 1 Januari-31 Mei 2015). Karena 54 toko tidak mungkin sama-sama "
+        "tidak menjual satu kategori berbulan-bulan, ini diduga data tidak "
+        "tercatat, bukan penjualan nol sungguhan (dugaan, belum dikonfirmasi "
+        "sumber data). BOOKS adalah kasus berbeda: baru tercatat terjual "
+        "sejak Oktober 2016."
     )
+    st.caption(
+        "Kosong Terlama = deretan hari berturut-turut terpanjang saat total "
+        "kategori di seluruh toko bernilai 0. Hari kosong tunggal (misalnya "
+        "1 Januari, saat banyak toko tutup) tidak otomatis berarti data hilang."
+    )
+    kategori_bermasalah = pilih_kategori_bermasalah(info_tanggal_aktif)
     tabel_kualitas = info_tanggal_aktif.loc[
-        (info_tanggal_aktif["hari_nol_setelah_aktif"] >= 100)
-        | (info_tanggal_aktif["tanggal_aktif"] > pd.Timestamp("2013-12-31")),
+        info_tanggal_aktif.index.isin(kategori_bermasalah),
         [
             "tanggal_aktif",
             "hari_nol_setelah_aktif",
-            "tanggal_nol_terakhir",
+            "kosong_terlama_hari",
+            "kosong_terlama_mulai",
+            "kosong_terlama_selesai",
         ],
     ].reset_index(names="Kategori")
     tabel_kualitas = tabel_kualitas.sort_values(
-        "hari_nol_setelah_aktif", ascending=False
+        ["kosong_terlama_hari", "hari_nol_setelah_aktif"],
+        ascending=[False, False],
     ).rename(
         columns={
             "tanggal_aktif": "Mulai Terjual",
             "hari_nol_setelah_aktif": "Hari Kosong",
-            "tanggal_nol_terakhir": "Terakhir Kosong",
+            "kosong_terlama_hari": "Kosong Terlama (hari)",
+            "kosong_terlama_mulai": "Terlama Dari",
+            "kosong_terlama_selesai": "Terlama Sampai",
         }
     )
-    st.dataframe(tabel_kualitas, hide_index=True, width="stretch")
+    st.dataframe(
+        tabel_kualitas,
+        column_config={
+            "Mulai Terjual": st.column_config.DateColumn(format="YYYY-MM-DD"),
+            "Terlama Dari": st.column_config.DateColumn(format="YYYY-MM-DD"),
+            "Terlama Sampai": st.column_config.DateColumn(format="YYYY-MM-DD"),
+        },
+        hide_index=True,
+        width="stretch",
+    )
+    st.subheader("Seberapa besar dampaknya ke tren?")
+    tabel_dampak = hitung_dampak_tren()
+    st.dataframe(
+        tabel_dampak,
+        column_config={
+            "Tahun": st.column_config.NumberColumn(format="%d"),
+            "Rata-rata Unit/Hari (Semua)": st.column_config.NumberColumn(
+                format="%.2f"
+            ),
+            "Rata-rata Unit/Hari (Tanpa Kategori Bermasalah)": st.column_config.NumberColumn(
+                format="%.2f"
+            ),
+            "Porsi Kategori Bermasalah (%)": st.column_config.NumberColumn(
+                format="%.2f%%"
+            ),
+            "Kenaikan YoY Semua (%)": st.column_config.NumberColumn(
+                format="%.2f%%"
+            ),
+            "Kenaikan YoY Tanpa (%)": st.column_config.NumberColumn(
+                format="%.2f%%"
+            ),
+        },
+        hide_index=True,
+        width="stretch",
+    )
+    if not tabel_dampak.empty and tabel_dampak["Porsi Kategori Bermasalah (%)"].max() <= 10:
+        st.caption(
+            "Kategori bermasalah hanya menyumbang porsi kecil dari total unit, "
+            "sehingga kenaikan penjualan total 2013-2016 sebagian besar berasal "
+            "dari kategori lain. Dampak data hilang lebih terasa pada analisis "
+            "dan prediksi per kategori."
+        )
 
 tab_tren, tab_produk, tab_pola = st.tabs(
     ["📈 Tren Penjualan", "🏆 Produk Terlaris", "📅 Pola & Faktor Penjualan"]
