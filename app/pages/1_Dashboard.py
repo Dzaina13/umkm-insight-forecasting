@@ -87,6 +87,18 @@ def load_data():
 
 
 @st.cache_data
+def ambil_periode_gempa():
+    data = pd.read_parquet(
+        DATA_PATH,
+        columns=["date", "is_earthquake_period"],
+    )
+    periode = data.loc[data["is_earthquake_period"] == 1, "date"]
+    if periode.empty:
+        return None
+    return pd.Timestamp(periode.min()), pd.Timestamp(periode.max())
+
+
+@st.cache_data
 def hitung_tanggal_aktif():
     data = load_data()
     total_per_hari = (
@@ -547,6 +559,26 @@ with tab_tren:
         labels={"date": "Tanggal", "sales": "Total Unit Terjual"},
         color_discrete_sequence=[WARNA_UTAMA],
     )
+    periode_gempa = ambil_periode_gempa()
+    penanda_gempa_ditampilkan = False
+    if periode_gempa is not None:
+        gempa_min, gempa_maks = periode_gempa
+        rentang_min = pd.Timestamp(df_terfilter["date"].min())
+        rentang_maks = pd.Timestamp(df_terfilter["date"].max())
+        gempa_area_min = max(gempa_min, rentang_min)
+        gempa_area_maks = min(gempa_maks, rentang_maks)
+        if gempa_area_min <= gempa_area_maks:
+            penanda_gempa_ditampilkan = True
+            grafik_tren.add_vrect(
+                x0=gempa_area_min,
+                x1=gempa_area_maks,
+                fillcolor=WARNA_AKSEN,
+                opacity=0.12,
+                line_width=0,
+                layer="below",
+                annotation_text="Periode gempa",
+                annotation_position="bottom left",
+            )
     if periode_terakhir_belum_lengkap:
         x_grafik = list(grafik_tren.data[0].x)
         y_grafik = list(grafik_tren.data[0].y)
@@ -620,6 +652,15 @@ with tab_tren:
         "dan terlihat turun tajam. (2) Data tidak memuat tanggal 25 Desember pada "
         "setiap tahun (kemungkinan toko tutup)."
     )
+    if penanda_gempa_ditampilkan:
+        gempa_min, gempa_maks = periode_gempa
+        st.caption(
+            "Area berwarna menandai periode yang ditandai sebagai gempa Ekuador pada dataset "
+            f"({format_tanggal_indonesia(gempa_min)} - "
+            f"{format_tanggal_indonesia(gempa_maks)}). Lonjakan puncak berimpit dengan "
+            "periode ini, tetapi dashboard hanya menunjukkan keterkaitan waktu, bukan "
+            "bukti sebab-akibat."
+        )
 
 with tab_produk:
     jumlah_produk = st.slider(
@@ -970,14 +1011,14 @@ with tab_pola:
                     rasio_fokus = rasio_fokus.sort_values(
                         "rasio", ascending=True
                     )
-                    rasio_fokus_float = rasio_fokus["rasio"].astype("float64")
-                    jumlah_di_atas = int(rasio_fokus_float.gt(1.0).sum())
-                    jumlah_kategori_fokus = int(len(rasio_fokus))
-                    median_rasio_fokus = float(rasio_fokus_float.median())
+                    rasio_valid = rasio_promo["rasio"].astype("float64")
+                    jumlah_di_atas = int(rasio_valid.gt(1.0).sum())
+                    jumlah_kategori_valid = int(len(rasio_valid))
+                    median_rasio_valid = float(rasio_valid.median())
                     st.caption(
                         "Promo berasosiasi dengan penjualan lebih tinggi di "
-                        f"{jumlah_di_atas} dari {jumlah_kategori_fokus} kategori "
-                        f"(median rasio {median_rasio_fokus:.1f}".replace(".", ",")
+                        f"{jumlah_di_atas} dari {jumlah_kategori_valid} kategori "
+                        f"(median rasio {median_rasio_valid:.1f}".replace(".", ",")
                         + "x)."
                     )
                     grafik_promo = px.bar(
