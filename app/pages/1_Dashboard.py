@@ -242,16 +242,46 @@ def hitung_dampak_tren():
 
 # Tampilkan judul dan sumber data dashboard.
 st.title("Dashboard Penjualan")
-st.caption("Sumber data: Kaggle Store Sales Favorita, train_clean.parquet.")
-st.caption("Satuan penjualan adalah unit terjual (sebagian produk dihitung per kilogram).")
+st.caption(
+    "Sumber: Kaggle Store Sales (Favorita) · Satuan: unit terjual "
+    "(sebagian produk dihitung per kilogram)"
+)
 
 # Baca data dan siapkan rentang tanggal untuk filter.
 df = load_data()
 tanggal_min = df["date"].min().date()
 tanggal_maks = df["date"].max().date()
+nama_bulan_indonesia = {
+    1: "Januari",
+    2: "Februari",
+    3: "Maret",
+    4: "April",
+    5: "Mei",
+    6: "Juni",
+    7: "Juli",
+    8: "Agustus",
+    9: "September",
+    10: "Oktober",
+    11: "November",
+    12: "Desember",
+}
+
+
+def format_tanggal_indonesia(tanggal):
+    return (
+        f"{tanggal.day} {nama_bulan_indonesia[tanggal.month]} "
+        f"{tanggal.year}"
+    )
+
+
+st.badge(
+    f"Data: {format_tanggal_indonesia(tanggal_min)} - "
+    f"{format_tanggal_indonesia(tanggal_maks)}"
+)
 
 # Sediakan filter tanggal, provinsi, dan kategori produk.
 st.sidebar.header("Filter Dashboard")
+st.sidebar.caption("Kosongkan pilihan untuk menampilkan semua.")
 rentang_tanggal = st.sidebar.date_input(
     "Rentang tanggal",
     value=(tanggal_min, tanggal_maks),
@@ -271,12 +301,14 @@ else:
 pilihan_state = st.sidebar.multiselect(
     "Provinsi",
     options=sorted(df["state"].dropna().unique()),
-    default=sorted(df["state"].dropna().unique()),
+    default=[],
+    placeholder="Semua provinsi",
 )
 pilihan_family = st.sidebar.multiselect(
     "Kategori produk",
     options=sorted(df["family"].dropna().unique()),
-    default=sorted(df["family"].dropna().unique()),
+    default=[],
+    placeholder="Semua kategori",
 )
 
 # Terapkan seluruh pilihan filter pada data.
@@ -285,8 +317,8 @@ akhir = pd.Timestamp(tanggal_akhir) + pd.Timedelta(days=1)
 df_terfilter = df.loc[
     (df["date"] >= awal)
     & (df["date"] < akhir)
-    & df["state"].isin(pilihan_state)
-    & df["family"].isin(pilihan_family)
+    & (df["state"].isin(pilihan_state) if pilihan_state else True)
+    & (df["family"].isin(pilihan_family) if pilihan_family else True)
 ]
 if df_terfilter.empty:
     st.warning("Tidak ada data untuk filter yang dipilih.")
@@ -301,19 +333,41 @@ jumlah_kategori = df_terfilter["family"].nunique()
 
 # Sajikan empat metrik utama dalam satu baris.
 kolom_metrik = st.columns(4)
+penjualan_bulanan = penjualan_harian.resample("MS").sum().tolist()
+rata_rata_bulanan = penjualan_harian.resample("MS").mean().tolist()
 kolom_metrik[0].metric(
     "Total Unit Terjual",
     format_ringkas(total_penjualan),
     help=f"{total_penjualan:,.2f}".replace(",", "_").replace(".", ",").replace("_", "."),
+    border=True,
+    chart_data=penjualan_bulanan,
+    chart_type="area",
 )
 kolom_metrik[1].metric(
     "Rata-rata Unit per Hari",
     f"{round(rata_rata_harian):,}".replace(",", "."),
+    border=True,
+    chart_data=rata_rata_bulanan,
+    chart_type="area",
 )
-kolom_metrik[2].metric("Jumlah Toko", f"{jumlah_toko:,}".replace(",", "."))
+kolom_metrik[2].metric(
+    "Jumlah Toko", f"{jumlah_toko:,}".replace(",", "."), border=True
+)
 kolom_metrik[3].metric(
     "Jumlah Kategori Produk",
     f"{jumlah_kategori:,}".replace(",", "."),
+    border=True,
+)
+jumlah_provinsi_aktif = (
+    f"{len(pilihan_state)} provinsi" if pilihan_state else "semua provinsi"
+)
+jumlah_kategori_aktif = (
+    f"{len(pilihan_family)} kategori" if pilihan_family else "semua kategori"
+)
+st.caption(
+    f"Filter aktif: {format_tanggal_indonesia(tanggal_awal)} - "
+    f"{format_tanggal_indonesia(tanggal_akhir)} · {jumlah_provinsi_aktif} · "
+    f"{jumlah_kategori_aktif}"
 )
 
 with st.expander("ℹ️ Catatan Kualitas Data", expanded=False):
