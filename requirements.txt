@@ -1,8 +1,8 @@
 pandas
 numpy
 pyarrow
-scikit-learn
-xgboost
+scikit-learn==1.10.0
+xgboost==3.4.1
 matplotlib
 seaborn
 plotly
