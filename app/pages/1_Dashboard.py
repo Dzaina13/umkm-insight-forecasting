@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 WARNA_UTAMA = "#0F766E"
@@ -20,6 +21,7 @@ def rapikan_grafik(fig, tinggi=None):
         margin={"l": 12, "r": 12, "t": 48, "b": 12},
         hovermode="x unified" if grafik_garis else "closest",
         font={"family": "sans-serif", "color": "#1F2937"},
+        separators=",.",
     )
     fig.update_xaxes(
         showgrid=not grafik_garis,
@@ -274,6 +276,22 @@ def format_tanggal_indonesia(tanggal):
     )
 
 
+nama_bulan_singkat = {
+    1: "Jan",
+    2: "Feb",
+    3: "Mar",
+    4: "Apr",
+    5: "Mei",
+    6: "Jun",
+    7: "Jul",
+    8: "Agu",
+    9: "Sep",
+    10: "Okt",
+    11: "Nov",
+    12: "Des",
+}
+
+
 st.badge(
     f"Data: {format_tanggal_indonesia(tanggal_min)} - "
     f"{format_tanggal_indonesia(tanggal_maks)}"
@@ -333,15 +351,26 @@ jumlah_kategori = df_terfilter["family"].nunique()
 
 # Sajikan empat metrik utama dalam satu baris.
 kolom_metrik = st.columns(4)
-penjualan_bulanan = penjualan_harian.resample("MS").sum().tolist()
+penjualan_bulanan = penjualan_harian.resample("MS").sum()
+if df_terfilter["date"].min().day > 1:
+    penjualan_bulanan = penjualan_bulanan.iloc[1:]
+tanggal_akhir_terfilter = df_terfilter["date"].max()
+akhir_bulan_terfilter = tanggal_akhir_terfilter + pd.offsets.MonthEnd(0)
+if tanggal_akhir_terfilter.normalize() < akhir_bulan_terfilter.normalize():
+    penjualan_bulanan = penjualan_bulanan.iloc[:-1]
+opsi_sparkline_total = {}
+if len(penjualan_bulanan) >= 2:
+    opsi_sparkline_total = {
+        "chart_data": penjualan_bulanan.tolist(),
+        "chart_type": "area",
+    }
 rata_rata_bulanan = penjualan_harian.resample("MS").mean().tolist()
 kolom_metrik[0].metric(
     "Total Unit Terjual",
     format_ringkas(total_penjualan),
     help=f"{total_penjualan:,.2f}".replace(",", "_").replace(".", ",").replace("_", "."),
     border=True,
-    chart_data=penjualan_bulanan,
-    chart_type="area",
+    **opsi_sparkline_total,
 )
 kolom_metrik[1].metric(
     "Rata-rata Unit per Hari",
@@ -477,6 +506,39 @@ with tab_tren:
         .sum()
         .reset_index()
     )
+    tanggal_tren = tren_penjualan["date"]
+    nilai_tren = tren_penjualan["sales"]
+    if pilihan_periode == "Bulanan":
+        label_periode = [
+            f"{nama_bulan_singkat[tanggal.month]} {tanggal.year}"
+            for tanggal in tanggal_tren
+        ]
+    else:
+        label_periode = [
+            f"{tanggal.day} {nama_bulan_singkat[tanggal.month]} {tanggal.year}"
+            for tanggal in tanggal_tren
+        ]
+    indeks_puncak = nilai_tren.idxmax()
+    tanggal_puncak = tanggal_tren.loc[indeks_puncak]
+    nilai_puncak = nilai_tren.loc[indeks_puncak]
+    periode_puncak = label_periode[tren_penjualan.index.get_loc(indeks_puncak)]
+    st.caption(
+        f"Puncak {pilihan_periode.lower()}: {periode_puncak} "
+        f"({format_ringkas(nilai_puncak)} unit)"
+    )
+    periode_terakhir_belum_lengkap = False
+    if pilihan_periode == "Mingguan" and len(tren_penjualan) > 1:
+        tanggal_akhir_minggu = tanggal_tren.iloc[-1] + pd.Timedelta(
+            days=6 - tanggal_tren.iloc[-1].weekday()
+        )
+        periode_terakhir_belum_lengkap = (
+            tanggal_akhir_terfilter.normalize() < tanggal_akhir_minggu.normalize()
+        )
+    elif pilihan_periode == "Bulanan" and len(tren_penjualan) > 1:
+        tanggal_akhir_bulan = tanggal_tren.iloc[-1] + pd.offsets.MonthEnd(0)
+        periode_terakhir_belum_lengkap = (
+            tanggal_akhir_terfilter.normalize() < tanggal_akhir_bulan.normalize()
+        )
     grafik_tren = px.line(
         tren_penjualan,
         x="date",
@@ -484,6 +546,69 @@ with tab_tren:
         title=f"Tren Penjualan {pilihan_periode}",
         labels={"date": "Tanggal", "sales": "Total Unit Terjual"},
         color_discrete_sequence=[WARNA_UTAMA],
+    )
+    if periode_terakhir_belum_lengkap:
+        x_grafik = list(grafik_tren.data[0].x)
+        y_grafik = list(grafik_tren.data[0].y)
+        grafik_tren.update_traces(
+            line={"color": "rgba(0,0,0,0)", "width": 0},
+            fill="tozeroy",
+            fillcolor="rgba(15,118,110,0.15)",
+            hoverinfo="skip",
+            showlegend=False,
+        )
+        grafik_tren.add_trace(
+            go.Scatter(
+                x=x_grafik[:-1],
+                y=y_grafik[:-1],
+                mode="lines",
+                line={"color": WARNA_UTAMA, "width": 2},
+                hovertemplate="%{customdata}<br>%{y:,.0f} unit<extra></extra>",
+                customdata=label_periode[:-1],
+                showlegend=False,
+            )
+        )
+        grafik_tren.add_trace(
+            go.Scatter(
+                x=x_grafik[-2:],
+                y=y_grafik[-2:],
+                mode="lines",
+                name="Periode belum lengkap",
+                line={"color": WARNA_NETRAL, "width": 2, "dash": "dash"},
+                hovertemplate="%{customdata}<br>%{y:,.0f} unit<extra></extra>",
+                customdata=label_periode[-2:],
+            )
+        )
+    else:
+        grafik_tren.update_traces(
+            line={"color": WARNA_UTAMA, "width": 2},
+            fill="tozeroy",
+            fillcolor="rgba(15,118,110,0.15)",
+            hovertemplate="%{customdata}<br>%{y:,.0f} unit<extra></extra>",
+            customdata=label_periode,
+            name="Total Unit Terjual",
+        )
+    grafik_tren.add_trace(
+        go.Scatter(
+            x=[tanggal_puncak],
+            y=[nilai_puncak],
+            mode="markers",
+            marker={"color": WARNA_AKSEN, "size": 7},
+            hovertemplate="%{customdata}<br>%{y:,.0f} unit<extra></extra>",
+            customdata=[periode_puncak],
+            showlegend=False,
+        )
+    )
+    grafik_tren.add_annotation(
+        x=tanggal_puncak,
+        y=nilai_puncak,
+        text=f"Puncak: {periode_puncak} · {format_ringkas(nilai_puncak)}",
+        showarrow=True,
+        arrowhead=2,
+        ax=0,
+        ay=-28,
+        font={"color": WARNA_AKSEN},
+        bgcolor="rgba(255,255,255,0.85)",
     )
     rapikan_grafik(grafik_tren)
     st.plotly_chart(
@@ -509,6 +634,18 @@ with tab_produk:
     produk_terlaris_grafik = produk_terlaris.sort_values(
         "sales", ascending=True
     )
+    produk_terlaris_grafik["kontribusi"] = (
+        produk_terlaris_grafik["sales"].div(total_penjualan).mul(100)
+    )
+    kontribusi_teratas = (
+        produk_terlaris["sales"].sum() / total_penjualan * 100
+    )
+    kontribusi_teratas_teks = f"{kontribusi_teratas:.1f}".replace(".", ",")
+    st.caption(
+        f"{len(produk_terlaris)} kategori teratas menyumbang "
+        f"{kontribusi_teratas_teks}% dari total unit pada filter ini."
+    )
+    kolom_grafik_produk, kolom_tabel_produk = st.columns([3, 2])
     grafik_produk = px.bar(
         produk_terlaris_grafik,
         x="sales",
@@ -518,8 +655,20 @@ with tab_produk:
         labels={"sales": "Total Unit Terjual", "family": "Kategori Produk"},
         color_discrete_sequence=[WARNA_UTAMA],
     )
+    grafik_produk.update_traces(
+        marker_color=[
+            WARNA_AKSEN if indeks == produk_terlaris.index[0] else WARNA_UTAMA
+            for indeks in produk_terlaris_grafik.index
+        ],
+        text=[
+            f"{nilai:.1f}".replace(".", ",") + "%"
+            for nilai in produk_terlaris_grafik["kontribusi"]
+        ],
+        textposition="outside",
+        cliponaxis=False,
+    )
     rapikan_grafik(grafik_produk)
-    st.plotly_chart(
+    kolom_grafik_produk.plotly_chart(
         grafik_produk, width="stretch", config={"displayModeBar": False}
     )
 
@@ -533,13 +682,18 @@ with tab_produk:
         .div(total_penjualan)
         .mul(100)
     )
-    st.dataframe(
+    kontribusi_maksimum = float(tabel_produk["Kontribusi (%)"].max())
+    kolom_tabel_produk.dataframe(
         tabel_produk,
         hide_index=True,
         width="stretch",
         column_config={
             "Total Unit": st.column_config.NumberColumn(format="%d"),
-            "Kontribusi (%)": st.column_config.NumberColumn(format="%.1f%%"),
+            "Kontribusi (%)": st.column_config.ProgressColumn(
+                format="%.1f%%",
+                min_value=0,
+                max_value=kontribusi_maksimum,
+            ),
         },
     )
 
