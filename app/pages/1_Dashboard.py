@@ -4,6 +4,42 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+WARNA_UTAMA = "#0F766E"
+WARNA_AKSEN = "#F59E0B"
+WARNA_NETRAL = "#94A3B8"
+WARNA_GARIS_REFERENSI = "#64748B"
+
+
+def rapikan_grafik(fig, tinggi=None):
+    grafik_garis = any(trace.type == "scatter" for trace in fig.data)
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        title={"x": 0, "xanchor": "left", "font": {"size": 18}},
+        margin={"l": 12, "r": 12, "t": 48, "b": 12},
+        hovermode="x unified" if grafik_garis else "closest",
+        font={"family": "sans-serif", "color": "#1F2937"},
+    )
+    fig.update_xaxes(
+        showgrid=not grafik_garis,
+        gridcolor="#E5E7EB",
+        gridwidth=0.6,
+        zeroline=False,
+        automargin=True,
+    )
+    fig.update_yaxes(
+        showgrid=True,
+        gridcolor="#E5E7EB",
+        gridwidth=0.6,
+        zeroline=False,
+        automargin=True,
+    )
+    if tinggi is not None:
+        fig.update_layout(height=tinggi)
+    return fig
+
+
 st.set_page_config(
     page_title="Dashboard Penjualan",
     page_icon="📊",
@@ -393,8 +429,12 @@ with tab_tren:
         y="sales",
         title=f"Tren Penjualan {pilihan_periode}",
         labels={"date": "Tanggal", "sales": "Total Unit Terjual"},
+        color_discrete_sequence=[WARNA_UTAMA],
     )
-    st.plotly_chart(grafik_tren, width="stretch")
+    rapikan_grafik(grafik_tren)
+    st.plotly_chart(
+        grafik_tren, width="stretch", config={"displayModeBar": False}
+    )
     st.caption(
         "Catatan: (1) Data berakhir pada 15 Agustus 2017, sehingga periode "
         "terakhir hanya berisi sebagian hari (pada tampilan mingguan hanya 2 hari) "
@@ -422,8 +462,12 @@ with tab_produk:
         orientation="h",
         title=f"{jumlah_produk} Kategori Produk Terlaris",
         labels={"sales": "Total Unit Terjual", "family": "Kategori Produk"},
+        color_discrete_sequence=[WARNA_UTAMA],
     )
-    st.plotly_chart(grafik_produk, width="stretch")
+    rapikan_grafik(grafik_produk)
+    st.plotly_chart(
+        grafik_produk, width="stretch", config={"displayModeBar": False}
+    )
 
     tabel_produk = produk_terlaris.sort_values(
         "sales", ascending=False
@@ -515,8 +559,18 @@ with tab_pola:
             "hari": "Hari",
             "indeks": "Indeks Penjualan (1,0 = rata-rata)",
         },
+        color_discrete_sequence=[WARNA_UTAMA],
     )
-    grafik_hari.add_hline(y=1.0, line_dash="dash")
+    grafik_hari.update_traces(
+        marker_color=[
+            WARNA_UTAMA if nilai > 1.0 else WARNA_NETRAL
+            for nilai in indeks_hari["indeks"]
+        ]
+    )
+    grafik_hari.add_hline(
+        y=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
+    )
+    rapikan_grafik(grafik_hari)
 
     indeks_bulan = (
         harian.groupby("bulan_ke", observed=True)["indeks"]
@@ -534,8 +588,18 @@ with tab_pola:
             "bulan": "Bulan",
             "indeks": "Indeks Penjualan (1,0 = rata-rata)",
         },
+        color_discrete_sequence=[WARNA_UTAMA],
     )
-    grafik_bulan.add_hline(y=1.0, line_dash="dash")
+    grafik_bulan.update_traces(
+        marker_color=[
+            WARNA_UTAMA if nilai > 1.0 else WARNA_NETRAL
+            for nilai in indeks_bulan["indeks"]
+        ]
+    )
+    grafik_bulan.add_hline(
+        y=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
+    )
+    rapikan_grafik(grafik_bulan)
 
     indeks_tanggal = (
         harian.groupby("tanggal", observed=True)["indeks"]
@@ -552,13 +616,29 @@ with tab_pola:
             "tanggal": "Tanggal",
             "indeks": "Indeks Penjualan (1,0 = rata-rata)",
         },
+        color_discrete_sequence=[WARNA_UTAMA],
     )
-    grafik_tanggal.add_hline(y=1.0, line_dash="dash")
+    grafik_tanggal.update_traces(
+        marker_color=[
+            WARNA_UTAMA if nilai > 1.0 else WARNA_NETRAL
+            for nilai in indeks_tanggal["indeks"]
+        ]
+    )
+    grafik_tanggal.add_hline(
+        y=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
+    )
+    rapikan_grafik(grafik_tanggal)
 
     kolom_hari, kolom_bulan = st.columns(2)
-    kolom_hari.plotly_chart(grafik_hari, width="stretch")
-    kolom_bulan.plotly_chart(grafik_bulan, width="stretch")
-    st.plotly_chart(grafik_tanggal, width="stretch")
+    kolom_hari.plotly_chart(
+        grafik_hari, width="stretch", config={"displayModeBar": False}
+    )
+    kolom_bulan.plotly_chart(
+        grafik_bulan, width="stretch", config={"displayModeBar": False}
+    )
+    st.plotly_chart(
+        grafik_tanggal, width="stretch", config={"displayModeBar": False}
+    )
     st.caption(
         "Indeks = penjualan harian dibagi rata-rata harian pada tahun yang sama, "
         "agar tidak terpengaruh kenaikan antar tahun dan data 2017 yang hanya "
@@ -642,18 +722,23 @@ with tab_pola:
                     "rasio": "Rasio Penjualan",
                     "family": "Kategori Produk",
                 },
+                color_discrete_sequence=[WARNA_UTAMA],
             )
-            grafik_promo.add_vline(x=1.0, line_dash="dash")
+            grafik_promo.add_vline(
+                x=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
+            )
             grafik_promo.update_xaxes(
                 type="log",
                 tickvals=[1, 2, 3, 5, 10, 20, 30],
                 ticktext=["1", "2", "3", "5", "10", "20", "30"],
             )
             grafik_promo.update_yaxes(dtick=1)
-            grafik_promo.update_layout(
-                height=max(400, 28 * len(rasio_promo))
+            rapikan_grafik(
+                grafik_promo, tinggi=max(400, 28 * len(rasio_promo))
             )
-            st.plotly_chart(grafik_promo, width="stretch")
+            st.plotly_chart(
+                grafik_promo, width="stretch", config={"displayModeBar": False}
+            )
 
         tanggal_promo_terformat = (
             f"{tanggal_promo_awal.day:02d} "
