@@ -751,35 +751,12 @@ with tab_pola:
     harian["bulan"] = harian["bulan_ke"].map(singkatan_bulan)
     harian["tanggal"] = harian["date"].dt.day
 
-    st.subheader("Pola Penjualan Kalender")
     indeks_hari = (
         harian.groupby("hari_ke", observed=True)["indeks"]
         .mean()
         .reset_index()
     )
     indeks_hari["hari"] = indeks_hari["hari_ke"].map(nama_hari)
-    grafik_hari = px.bar(
-        indeks_hari,
-        x="hari",
-        y="indeks",
-        title="Rata-rata Indeks per Hari dalam Seminggu",
-        labels={
-            "hari": "Hari",
-            "indeks": "Indeks Penjualan (1,0 = rata-rata)",
-        },
-        color_discrete_sequence=[WARNA_UTAMA],
-    )
-    grafik_hari.update_traces(
-        marker_color=[
-            WARNA_UTAMA if nilai > 1.0 else WARNA_NETRAL
-            for nilai in indeks_hari["indeks"]
-        ]
-    )
-    grafik_hari.add_hline(
-        y=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
-    )
-    rapikan_grafik(grafik_hari)
-
     indeks_bulan = (
         harian.groupby("bulan_ke", observed=True)["indeks"]
         .mean()
@@ -787,178 +764,320 @@ with tab_pola:
         .sort_values("bulan_ke")
     )
     indeks_bulan["bulan"] = indeks_bulan["bulan_ke"].map(singkatan_bulan)
-    grafik_bulan = px.bar(
-        indeks_bulan,
-        x="bulan",
-        y="indeks",
-        title="Rata-rata Indeks per Bulan",
-        labels={
-            "bulan": "Bulan",
-            "indeks": "Indeks Penjualan (1,0 = rata-rata)",
-        },
-        color_discrete_sequence=[WARNA_UTAMA],
-    )
-    grafik_bulan.update_traces(
-        marker_color=[
-            WARNA_UTAMA if nilai > 1.0 else WARNA_NETRAL
-            for nilai in indeks_bulan["indeks"]
-        ]
-    )
-    grafik_bulan.add_hline(
-        y=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
-    )
-    rapikan_grafik(grafik_bulan)
+    if not indeks_hari.empty and not indeks_bulan.empty:
+        def format_indeks(nilai):
+            return f"{float(nilai):.2f}".replace(".", ",")
 
-    indeks_tanggal = (
-        harian.groupby("tanggal", observed=True)["indeks"]
-        .mean()
-        .reset_index()
-        .sort_values("tanggal")
-    )
-    grafik_tanggal = px.bar(
-        indeks_tanggal,
-        x="tanggal",
-        y="indeks",
-        title="Rata-rata Indeks per Tanggal dalam Bulan",
-        labels={
-            "tanggal": "Tanggal",
-            "indeks": "Indeks Penjualan (1,0 = rata-rata)",
-        },
-        color_discrete_sequence=[WARNA_UTAMA],
-    )
-    grafik_tanggal.update_traces(
-        marker_color=[
-            WARNA_UTAMA if nilai > 1.0 else WARNA_NETRAL
-            for nilai in indeks_tanggal["indeks"]
-        ]
-    )
-    grafik_tanggal.add_hline(
-        y=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
-    )
-    rapikan_grafik(grafik_tanggal)
-
-    kolom_hari, kolom_bulan = st.columns(2)
-    kolom_hari.plotly_chart(
-        grafik_hari, width="stretch", config={"displayModeBar": False}
-    )
-    kolom_bulan.plotly_chart(
-        grafik_bulan, width="stretch", config={"displayModeBar": False}
-    )
-    st.plotly_chart(
-        grafik_tanggal, width="stretch", config={"displayModeBar": False}
-    )
-    st.caption(
-        "Indeks = penjualan harian dibagi rata-rata harian pada tahun yang sama, "
-        "agar tidak terpengaruh kenaikan antar tahun dan data 2017 yang hanya "
-        "sampai Agustus. Tanggal 25 Desember tidak ada di data."
-    )
-
-    st.subheader("Efek Promosi per Kategori")
-    baris_promo = df["onpromotion"] > 0
-    tanggal_promo_awal = df.loc[baris_promo, "date"].min()
-    if pd.isna(tanggal_promo_awal):
-        st.info("Data tidak memuat tanggal dengan promosi.")
-        tanggal_promo_terformat = "tidak tersedia"
-    else:
-        info_tanggal_aktif, kunci_hari_nol = hitung_tanggal_aktif()
-        tanggal_min_hari = (
-            df["date"].min().to_datetime64().astype("datetime64[D]").astype("int64")
-        )
-        rentang_hari = (
-            df["date"].max().to_datetime64().astype("datetime64[D]").astype("int64")
-            - tanggal_min_hari
-            + 1
-        )
-        kunci_baris = (
-            df_terfilter["family"].cat.codes.to_numpy(dtype="int64")
-            * rentang_hari
-            + df_terfilter["date"]
-            .to_numpy(dtype="datetime64[D]")
-            .astype("int64")
-            - tanggal_min_hari
-        )
-        mask_hari_nol = pd.Index(kunci_baris).isin(kunci_hari_nol)
-        data_promosi = df_terfilter.loc[~mask_hari_nol]
-        tanggal_aktif_baris = df_terfilter["family"].map(
-            info_tanggal_aktif["tanggal_aktif"]
-        )
-        bulan_promo_awal = tanggal_promo_awal.to_period("M")
-        bulan_baris = data_promosi["date"].dt.to_period("M")
-        mask_sejak_promo = (
-            (bulan_baris >= bulan_promo_awal)
-            & (data_promosi["date"] >= tanggal_aktif_baris.loc[data_promosi.index])
-        )
-        data_promosi = data_promosi.loc[mask_sejak_promo].copy()
-        data_promosi["bulan"] = data_promosi["date"].dt.to_period("M")
-        data_promosi["promo"] = data_promosi["onpromotion"].gt(0)
-        rata_rata_bulanan = (
-            data_promosi.groupby(
-                ["family", "bulan", "promo"], observed=True
-            )["sales"]
+        indeks_tanggal = (
+            harian.groupby("tanggal", observed=True)["indeks"]
             .mean()
-            .unstack("promo")
-            .reindex(columns=[False, True])
-        )
-        bulan_dengan_dua_status = rata_rata_bulanan.dropna(
-            subset=[False, True]
-        )
-        rasio_bulanan = bulan_dengan_dua_status.loc[
-            bulan_dengan_dua_status[False] != 0
-        ]
-        rasio_bulanan = rasio_bulanan[True].div(rasio_bulanan[False])
-        rasio_promo = (
-            rasio_bulanan.groupby(level="family", observed=True)
-            .median()
-            .rename("rasio")
             .reset_index()
-            .sort_values("rasio", ascending=True)
+            .sort_values("tanggal")
         )
 
-        if rasio_promo.empty:
-            st.info(
-                "Tidak ada kategori yang memenuhi syarat untuk menghitung "
-                "rasio promosi pada filter yang dipilih."
+        with st.container(border=True):
+            st.subheader("Pola Penjualan Kalender")
+            ringkasan_hari = indeks_hari.loc[indeks_hari["indeks"].idxmax()]
+            ringkasan_bulan = indeks_bulan.loc[indeks_bulan["indeks"].idxmax()]
+            ringkasan_tanggal = indeks_tanggal.loc[
+                indeks_tanggal["indeks"].idxmax()
+            ]
+            kolom_ringkasan = st.columns(3)
+            kolom_ringkasan[0].metric(
+                "Hari Tertinggi",
+                nama_hari[int(ringkasan_hari["hari_ke"])],
+                help=f"Indeks: {format_indeks(ringkasan_hari['indeks'])}",
+                border=True,
             )
-        else:
-            grafik_promo = px.bar(
-                rasio_promo,
-                x="rasio",
-                y="family",
-                orientation="h",
-                title="Rasio Penjualan Saat Promo vs Tanpa Promo (skala log)",
+            kolom_ringkasan[1].metric(
+                "Bulan Tertinggi",
+                nama_bulan[int(ringkasan_bulan["bulan_ke"])],
+                help=f"Indeks: {format_indeks(ringkasan_bulan['indeks'])}",
+                border=True,
+            )
+            kolom_ringkasan[2].metric(
+                "Tanggal Tertinggi",
+                f"Tanggal {int(ringkasan_tanggal['tanggal'])}",
+                help=f"Indeks: {format_indeks(ringkasan_tanggal['indeks'])}",
+                border=True,
+            )
+
+            grafik_hari = px.bar(
+                indeks_hari,
+                x="hari",
+                y="indeks",
+                title="Rata-rata Indeks per Hari dalam Seminggu",
                 labels={
-                    "rasio": "Rasio Penjualan",
-                    "family": "Kategori Produk",
+                    "hari": "Hari",
+                    "indeks": "Indeks Penjualan (1,0 = rata-rata)",
                 },
                 color_discrete_sequence=[WARNA_UTAMA],
             )
-            grafik_promo.add_vline(
-                x=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
+            grafik_hari.update_traces(
+                marker_color=[
+                    WARNA_UTAMA if nilai > 1.0 else WARNA_NETRAL
+                    for nilai in indeks_hari["indeks"]
+                ],
+                text=[format_indeks(nilai) for nilai in indeks_hari["indeks"]],
+                textposition="outside",
+                cliponaxis=False,
             )
-            grafik_promo.update_xaxes(
-                type="log",
-                tickvals=[1, 2, 3, 5, 10, 20, 30],
-                ticktext=["1", "2", "3", "5", "10", "20", "30"],
+            grafik_hari.add_hline(
+                y=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
             )
-            grafik_promo.update_yaxes(dtick=1)
-            rapikan_grafik(
-                grafik_promo, tinggi=max(400, 28 * len(rasio_promo))
+            rapikan_grafik(grafik_hari)
+
+            grafik_bulan = px.bar(
+                indeks_bulan,
+                x="bulan",
+                y="indeks",
+                title="Rata-rata Indeks per Bulan",
+                labels={
+                    "bulan": "Bulan",
+                    "indeks": "Indeks Penjualan (1,0 = rata-rata)",
+                },
+                color_discrete_sequence=[WARNA_UTAMA],
+            )
+            grafik_bulan.update_traces(
+                marker_color=[
+                    WARNA_UTAMA if nilai > 1.0 else WARNA_NETRAL
+                    for nilai in indeks_bulan["indeks"]
+                ],
+                text=[format_indeks(nilai) for nilai in indeks_bulan["indeks"]],
+                textposition="outside",
+                cliponaxis=False,
+            )
+            grafik_bulan.add_hline(
+                y=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
+            )
+            rapikan_grafik(grafik_bulan)
+
+            grafik_tanggal = px.bar(
+                indeks_tanggal,
+                x="tanggal",
+                y="indeks",
+                title="Rata-rata Indeks per Tanggal dalam Bulan",
+                labels={
+                    "tanggal": "Tanggal",
+                    "indeks": "Indeks Penjualan (1,0 = rata-rata)",
+                },
+                color_discrete_sequence=[WARNA_UTAMA],
+            )
+            grafik_tanggal.update_traces(
+                marker_color=[
+                    WARNA_UTAMA if nilai > 1.0 else WARNA_NETRAL
+                    for nilai in indeks_tanggal["indeks"]
+                ]
+            )
+            grafik_tanggal.add_hline(
+                y=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
+            )
+            rapikan_grafik(grafik_tanggal)
+
+            kolom_hari, kolom_bulan = st.columns(2)
+            kolom_hari.plotly_chart(
+                grafik_hari, width="stretch", config={"displayModeBar": False}
+            )
+            kolom_bulan.plotly_chart(
+                grafik_bulan, width="stretch", config={"displayModeBar": False}
             )
             st.plotly_chart(
-                grafik_promo, width="stretch", config={"displayModeBar": False}
+                grafik_tanggal, width="stretch", config={"displayModeBar": False}
+            )
+            st.caption(
+                "Indeks = penjualan harian dibagi rata-rata harian pada tahun yang sama, "
+                "agar tidak terpengaruh kenaikan antar tahun dan data 2017 yang hanya "
+                "sampai Agustus. Tanggal 25 Desember tidak ada di data."
             )
 
-        tanggal_promo_terformat = (
-            f"{tanggal_promo_awal.day:02d} "
-            f"{nama_bulan[tanggal_promo_awal.month]} "
-            f"{tanggal_promo_awal.year}"
-        )
+        with st.container(border=True):
+            st.subheader("Efek Promosi per Kategori")
+            baris_promo = df["onpromotion"] > 0
+            tanggal_promo_awal = df.loc[baris_promo, "date"].min()
+            if pd.isna(tanggal_promo_awal):
+                st.info("Data tidak memuat tanggal dengan promosi.")
+                tanggal_promo_terformat = "tidak tersedia"
+            else:
+                info_tanggal_aktif, kunci_hari_nol = hitung_tanggal_aktif()
+                tanggal_min_hari = (
+                    df["date"].min().to_datetime64().astype("datetime64[D]").astype("int64")
+                )
+                rentang_hari = (
+                    df["date"].max().to_datetime64().astype("datetime64[D]").astype("int64")
+                    - tanggal_min_hari
+                    + 1
+                )
+                kunci_baris = (
+                    df_terfilter["family"].cat.codes.to_numpy(dtype="int64")
+                    * rentang_hari
+                    + df_terfilter["date"]
+                    .to_numpy(dtype="datetime64[D]")
+                    .astype("int64")
+                    - tanggal_min_hari
+                )
+                mask_hari_nol = pd.Index(kunci_baris).isin(kunci_hari_nol)
+                data_promosi = df_terfilter.loc[~mask_hari_nol]
+                tanggal_aktif_baris = df_terfilter["family"].map(
+                    info_tanggal_aktif["tanggal_aktif"]
+                )
+                bulan_promo_awal = tanggal_promo_awal.to_period("M")
+                bulan_baris = data_promosi["date"].dt.to_period("M")
+                mask_sejak_promo = (
+                    (bulan_baris >= bulan_promo_awal)
+                    & (data_promosi["date"] >= tanggal_aktif_baris.loc[data_promosi.index])
+                )
+                data_promosi = data_promosi.loc[mask_sejak_promo].copy()
+                data_promosi["bulan"] = data_promosi["date"].dt.to_period("M")
+                data_promosi["promo"] = data_promosi["onpromotion"].gt(0)
+                rata_rata_bulanan = (
+                    data_promosi.groupby(
+                        ["family", "bulan", "promo"], observed=True
+                    )["sales"]
+                    .mean()
+                    .unstack("promo")
+                    .reindex(columns=[False, True])
+                )
+                bulan_dengan_dua_status = rata_rata_bulanan.dropna(
+                    subset=[False, True]
+                )
+                rasio_bulanan = bulan_dengan_dua_status.loc[
+                    bulan_dengan_dua_status[False] != 0
+                ]
+                rasio_bulanan = rasio_bulanan[True].div(rasio_bulanan[False])
+                rasio_promo = (
+                    rasio_bulanan.groupby(level="family", observed=True)
+                    .median()
+                    .rename("rasio")
+                    .reset_index()
+                    .sort_values("rasio", ascending=True)
+                )
 
-    st.caption(
-        "Rasio dihitung per bulan (promo vs tanpa promo pada bulan yang sama, "
-        "supaya tidak terpengaruh tren dan musim), lalu diambil nilai tengahnya "
-        "(median) per kategori. Hari saat total penjualan kategori di seluruh "
-        "toko = 0 dikeluarkan karena diduga data tidak tercatat. Ini hubungan, "
-        "bukan sebab-akibat: promo cenderung dipasang pada toko yang ramai. "
-        f"Data promosi baru ada sejak {tanggal_promo_terformat}."
-    )
+                if rasio_promo.empty:
+                    st.info(
+                        "Tidak ada kategori yang memenuhi syarat untuk menghitung "
+                        "rasio promosi pada filter yang dipilih."
+                    )
+                else:
+                    if len(rasio_promo) <= 10:
+                        rasio_fokus = rasio_promo.copy()
+                    else:
+                        rasio_fokus = pd.concat(
+                            [
+                                rasio_promo.nsmallest(5, "rasio"),
+                                rasio_promo.nlargest(5, "rasio"),
+                            ]
+                        )
+                    rasio_fokus = rasio_fokus.sort_values(
+                        "rasio", ascending=True
+                    )
+                    rasio_fokus_float = rasio_fokus["rasio"].astype("float64")
+                    jumlah_di_atas = int(rasio_fokus_float.gt(1.0).sum())
+                    jumlah_kategori_fokus = int(len(rasio_fokus))
+                    median_rasio_fokus = float(rasio_fokus_float.median())
+                    st.caption(
+                        "Promo berasosiasi dengan penjualan lebih tinggi di "
+                        f"{jumlah_di_atas} dari {jumlah_kategori_fokus} kategori "
+                        f"(median rasio {median_rasio_fokus:.1f}".replace(".", ",")
+                        + "x)."
+                    )
+                    grafik_promo = px.bar(
+                        rasio_fokus,
+                        x="rasio",
+                        y="family",
+                        orientation="h",
+                        title="Rasio Penjualan Saat Promo vs Tanpa Promo (skala log)",
+                        labels={
+                            "rasio": "Rasio Penjualan",
+                            "family": "Kategori Produk",
+                        },
+                        color_discrete_sequence=[WARNA_UTAMA],
+                    )
+                    grafik_promo.update_traces(
+                        marker_color=[
+                            WARNA_UTAMA if float(nilai) >= 1.0 else WARNA_AKSEN
+                            for nilai in rasio_fokus["rasio"]
+                        ],
+                        text=[
+                            f"{float(nilai):.1f}".replace(".", ",") + "x"
+                            for nilai in rasio_fokus["rasio"]
+                        ],
+                        textposition="outside",
+                        cliponaxis=False,
+                    )
+                    grafik_promo.add_vline(
+                        x=1.0, line_dash="dash", line_color=WARNA_GARIS_REFERENSI
+                    )
+                    grafik_promo.update_xaxes(
+                        type="log",
+                        tickvals=[1, 2, 3, 5, 10, 20, 30],
+                        ticktext=["1", "2", "3", "5", "10", "20", "30"],
+                    )
+                    grafik_promo.update_yaxes(dtick=1)
+                    rapikan_grafik(
+                        grafik_promo, tinggi=max(400, 28 * len(rasio_fokus))
+                    )
+                    st.plotly_chart(
+                        grafik_promo, width="stretch", config={"displayModeBar": False}
+                    )
+
+                    with st.expander("Lihat semua kategori"):
+                        grafik_promo_penuh = px.bar(
+                            rasio_promo,
+                            x="rasio",
+                            y="family",
+                            orientation="h",
+                            title="Rasio Penjualan Saat Promo vs Tanpa Promo (skala log)",
+                            labels={
+                                "rasio": "Rasio Penjualan",
+                                "family": "Kategori Produk",
+                            },
+                            color_discrete_sequence=[WARNA_UTAMA],
+                        )
+                        grafik_promo_penuh.add_vline(
+                            x=1.0,
+                            line_dash="dash",
+                            line_color=WARNA_GARIS_REFERENSI,
+                        )
+                        grafik_promo_penuh.update_xaxes(
+                            type="log",
+                            tickvals=[1, 2, 3, 5, 10, 20, 30],
+                            ticktext=["1", "2", "3", "5", "10", "20", "30"],
+                        )
+                        grafik_promo_penuh.update_yaxes(dtick=1)
+                        rapikan_grafik(
+                            grafik_promo_penuh,
+                            tinggi=max(400, 28 * len(rasio_promo)),
+                        )
+                        st.plotly_chart(
+                            grafik_promo_penuh,
+                            width="stretch",
+                            config={"displayModeBar": False},
+                        )
+                        tabel_rasio = rasio_promo[["family", "rasio"]].rename(
+                            columns={"family": "Kategori", "rasio": "Rasio Promo"}
+                        )
+                        st.dataframe(
+                            tabel_rasio,
+                            hide_index=True,
+                            width="stretch",
+                            column_config={
+                                "Rasio Promo": st.column_config.NumberColumn(
+                                    format="%.2f"
+                                )
+                            },
+                        )
+
+                tanggal_promo_terformat = (
+                    f"{tanggal_promo_awal.day:02d} "
+                    f"{nama_bulan[tanggal_promo_awal.month]} "
+                    f"{tanggal_promo_awal.year}"
+                )
+
+            st.caption(
+                "Rasio dihitung per bulan (promo vs tanpa promo pada bulan yang sama, "
+                "supaya tidak terpengaruh tren dan musim), lalu diambil nilai tengahnya "
+                "(median) per kategori. Hari saat total penjualan kategori di seluruh "
+                "toko = 0 dikeluarkan karena diduga data tidak tercatat. Ini hubungan, "
+                "bukan sebab-akibat: promo cenderung dipasang pada toko yang ramai. "
+                f"Data promosi baru ada sejak {tanggal_promo_terformat}."
+            )
