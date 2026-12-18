@@ -171,3 +171,9 @@ pred = 0.5 * np.clip(xgb.predict(X), 0, None) + 0.5 * np.clip(hgb.predict(X), 0,
 - `.gitignore` memblokir `data/raw/`, `*.zip`, `train.csv`, `test.csv`, dan `transactions.csv` agar tidak terkena batas keras 100 MB per file di GitHub.
 - Setiap role bekerja di notebook/file masing-masing untuk menghindari merge conflict.
 - Jika memerlukan data mentah asli (`train.csv`, `test.csv`, `transactions.csv`, dll.), silakan cek dan unduh melalui folder Google Drive tim: [Dataset Google Drive](https://drive.google.com/drive/folders/1Xj7vP4sMOqEVLjPamKmYUC0o6Gkb8NKg).
+
+## 7. Tautan Deliverable Final
+
+- **Aplikasi Streamlit Cloud:** https://umkm-insight-forecasting.streamlit.app/
+- **Video Presentasi (YouTube):** https://youtu.be/zRGvnWwv4tc
+- **Materi Presentasi (Canva):** https://www.canva.com/design/DAHd9RjMT7Y/rsVNcoISaAxedNyE3kw3ZQ/edit
